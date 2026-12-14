@@ -1,4 +1,64 @@
-# Evaluación comparativa de Dijkstra, A\* y Bellman-Ford según la severidad de baches
+# Pothole-aware routing: Dijkstra vs. A\* vs. Bellman-Ford
+
+![Python](https://img.shields.io/badge/Python_3.14-3776AB?style=flat&logo=python&logoColor=white)
+![OSMnx](https://img.shields.io/badge/OSMnx-OpenStreetMap-7EBC6F?style=flat&logo=openstreetmap&logoColor=white)
+![NetworkX](https://img.shields.io/badge/NetworkX-graphs-2C5BB4?style=flat)
+![SciPy](https://img.shields.io/badge/SciPy-statistics-8CAAE6?style=flat&logo=scipy&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
+
+Undergraduate thesis (Faculty of Engineering, Universidad Nacional de Itapúa, Paraguay) by **Pedro Kazlauskas Kondratiuk** and **Mohamed Ghaleb El Zein**.
+
+**How much does a route have to detour to avoid potholes — and which shortest-path algorithm finds it fastest?** We build the real street network of Encarnación (Paraguay) and Jersey City (USA) from OpenStreetMap, attach georeferenced pothole records to each street segment, penalize segments by pothole severity and compare Dijkstra, A\* and Bellman-Ford on the same origin-destination pairs.
+
+<p align="center">
+  <img src="docs/img/search-expansion.gif" alt="Search expansion of Dijkstra, A* and Bellman-Ford on the street network of Encarnación">
+  <br><sub>The three algorithms searching the same trip in Encarnación. All of them find the same optimal route; A* gets there after expanding 74 intersections instead of Dijkstra's 172.</sub>
+</p>
+
+## Key results (Encarnación, 200 origin-destination pairs)
+
+| Pothole penalty α | Potholes on the route (avg.) | Extra distance | Nodes expanded — Dijkstra | Nodes expanded — A\* |
+| :---: | :---: | :---: | :---: | :---: |
+| 0 (shortest path) | 30.2 | — | 103.5 | 23.5 |
+| 1 | 20.3 (**−33 %**) | +0.2 % | 108 | 31.5 |
+| 5 | 17.3 (**−43 %**) | +4.4 % | 101.5 | 52 |
+
+<sub>Node counts are medians per query; potholes and distance are means over the 200 pairs.</sub>
+
+- **Avoiding potholes is cheap.** With a moderate penalty (α = 1) routes go through a third fewer potholes while being only 0.2 % longer.
+- **A\* is the fastest in every scenario.** Its median speed-up over Dijkstra goes from about 2.8× without penalty to 1.6× at α = 5: the stronger the penalty, the less informative the straight-line heuristic becomes. All differences are statistically significant (Friedman test and Wilcoxon with Holm correction, p < 0.001).
+- **Bellman-Ford is the slowest**: it needs about 12 full passes over the 348 street segments for every query.
+- **All results are verified.** In 3,000 of 3,000 queries the three algorithms return exactly the same cost, and that cost matches NetworkX's reference implementation.
+- The full run was reproduced on a second machine: all 96,000 measurement rows matched in every hardware-independent value.
+
+| Pothole severity per street segment | One trip, three penalty levels |
+| :---: | :---: |
+| <img src="docs/img/severity.png" width="380" alt="Street segments colored by pothole severity"> | <img src="docs/img/routes.png" width="330" alt="Routes for alpha 0, 1 and 5"> |
+| Darker red = more potholes per meter | The heavier the penalty, the more the route detours around damaged streets |
+
+## How it works
+
+1. **Street graph** — the drivable network is downloaded from OpenStreetMap with OSMnx (one-way streets included) and segment lengths are measured in the UTM plane.
+2. **Pothole severity** — every pothole record is assigned to the nearest segment (≤ 20 m). Severity is pothole density, `d(e) = potholes(e) / length(e)`, normalized as `s(e) = min(1, d(e) / d95)`.
+3. **Cost function** — `w(e) = length(e) · [1 + α · s(e)]`, with α ∈ {0, 0.5, 1, 2, 5}. A\* uses the straight-line UTM distance, which stays admissible because `w(e) ≥ length(e)`.
+4. **Benchmark** — 200 random origin-destination pairs per city (≥ 300 m apart), each query timed 5 times with `perf_counter_ns` and the garbage collector off, counting expanded nodes, relaxations and passes.
+5. **Statistics** — Friedman test with Kendall's W, pairwise Wilcoxon tests with Holm correction.
+
+## Quick start
+
+```bash
+pip install -r requirements.txt
+python src/ejecutar.py --area encarnacion     # ~2 min
+python src/analisis.py --area encarnacion
+python src/mapas.py --area encarnacion
+python src/animaciones.py --area encarnacion --alfa 1.0
+```
+
+Jersey City (`--area jersey_city`, 6,664 potholes) takes about 3 hours. Code and comments are in Spanish; the full documentation follows below.
+
+---
+
+# Versión en español: Evaluación comparativa de Dijkstra, A\* y Bellman-Ford según la severidad de baches
 
 Código y datos del Trabajo Final de Grado de **Pedro Kazlauskas Kondratiuk** y **Mohamed Ghaleb El Zein**, Facultad de Ingeniería — Universidad Nacional de Itapúa. Tutor: MSc. Nestor Tapia.
 
